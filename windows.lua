@@ -692,4 +692,70 @@ function Windows.moveWindow(window, frame)
     end)
 end
 
+function Windows.slurpBarfWindowLeft()
+    -- get current focused window
+    local focused_window = Window.focusedWindow()
+    if not focused_window then
+        Windows.PaperWM.logger.d("focused window not found")
+        return
+    end
+    -- get window index
+    local focused_index = PaperWM.state.windowIndex(focused_window)
+    if not focused_index then
+        Windows.PaperWM.logger.e("focused index not found")
+        return
+    end
+
+    -- get current column
+    local current_column = PaperWM.state.windowList(focused_index.space, focused_index.col)
+    if not current_column then
+        Windows.PaperWM.logger.ef("current column %d not found on space %d", focused_index.col, focused_index.space)
+        return
+    end
+
+    if #current_column == 1 then
+        -- Window by itself -> Slurp to left
+
+        -- get column to left
+        local target_index = focused_index.col - 1
+        local target_column = Windows.PaperWM.state.windowList(focused_index.space, target_index)
+        if not target_column then
+	    -- this catches boundary: (0t) 1c 2 3 -> Cancel
+            Windows.PaperWM.logger.df("target column %d not found on space %d", target_index, focused_index.space)
+            return
+        end
+        -- remove window and append to end of target column
+        assert(focused_window == table.remove(current_column, focused_index.row))
+        table.insert(target_column, focused_window)
+
+        -- final column frames should be equal in height
+        local final_column = Windows.PaperWM.state.windowList(focused_index.space, target_index)
+        tile_column_equaly(final_column)
+
+        -- update layout
+        Windows.PaperWM:tileSpace(focused_index.space)
+
+    else
+        -- Window in vertical set -> Barf to left
+        -- remove window and insert in new column
+        local target_column = focused_index.col
+        assert(focused_window == table.remove(current_column, focused_index.row))
+        table.insert(Windows.PaperWM.state.windowList(focused_index.space), target_column, { focused_window })
+        
+        -- move focused window to target column location
+        local focused_frame = focused_window:frame()
+        focused_frame.x = focused_frame.x2 + Windows.getGap("right")
+        Windows.moveWindow(focused_window, focused_frame)
+        
+        -- remaining column frames should be equal in height
+        local final_column = Windows.PaperWM.state.windowList(focused_index.space, focused_index.col)
+        tile_column_equaly(final_column)
+        
+        -- update layout
+        Windows.PaperWM:tileSpace(focused_index.space)
+    end
+end
+
+
+
 return Windows
